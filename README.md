@@ -1,168 +1,169 @@
 # Sovereign Voice Collections Agent — Sarvam AI
 
-A real-time, multilingual voice agent for NBFC loan collections, with an
-agentic backend that creates CRM tickets and notifies operations when a call
-needs a human.
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-WebSockets-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Sarvam AI](https://img.shields.io/badge/Sarvam_AI-Saaras_v3_%7C_105B_%7C_Bulbul_v3-F97316?style=for-the-badge)
+![Languages](https://img.shields.io/badge/Languages-Hindi_%7C_Marathi_%7C_Hinglish-4285F4?style=for-the-badge)
+![License](https://img.shields.io/badge/License-Apache_2.0-22C55E?style=for-the-badge)
 
-Built on **Saaras v3 (STT)**, **Sarvam-105B (LLM)**, and **Bulbul v3 (TTS)**.
-Speaks **Hindi and Marathi**, handles **Hinglish code-mixing**, supports
-**barge-in** (interrupt the agent mid-sentence), and escalates to a human
-through a real downstream tool call.
-## Quick start
+A real-time, multilingual voice agent for **NBFC loan collections**, paired with an agentic backend that creates CRM tickets and notifies operations via webhook whenever a call requires human intervention.
 
-## 📂 Architecture & Collateral
-- 🏗️ **System Architecture:** [`docs/architecture/Sarvam Architecture Diagram.pdf`](docs/architecture/Sarvam%20Architecture%20Diagram.pdf)
-- 🔀 **Decision State Machine Flowchart:** [`docs/architecture/Sarvam Flowchart.pdf`](docs/architecture/Sarvam%20Flowchart.pdf)
-- 💼 **Business & Executive Strategy Writeup:** [`docs/business/Business Writeup - Sarvam.pdf`](docs/business/Business%20Writeup%20-%20Sarvam.pdf)
+Built on **Saaras v3 (STT)**, **Sarvam-105B (LLM)**, and **Bulbul v3 (TTS)**—speaking **Hindi and Marathi**, handling **Hinglish code-mixing**, supporting **mid-sentence barge-in**, and escalating to human operations through deterministic downstream tool calls while keeping borrower PII within Indian infrastructure.
 
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    U["Borrower Mic\n(Chrome AudioWorklet)"] -->|"Live Audio Stream"| WS["FastAPI WebSocket\nbackend_stream.py"]
+    WS -->|"saaras:v3-realtime\n(auto + codemix + VAD)"| STT["Saaras v3 STT"]
+    STT -->|"Transcript + Turn End"| LLM["Sarvam-105B\n(Strict JSON Schema)"]
+    LLM -->|"Intent + Slot Extraction"| SM["State Machine & Script Engine\nscripts.py"]
+    SM -->|"Zero-Latency Cached Audio"| TTS["Bulbul v3 TTS\n(hi-IN / mr-IN)"]
+    TTS -->|"Streaming Audio + Barge-In"| U
+    SM -->|"Hardship / Dispute Escalation"| CRM["CRM Tool & Webhook\ncrm.py"]
+    CRM -->|"Ticket + Alert"| OPS["Operations Console\n/api/crm/tickets"]
+```
+
+## Architecture & Business Collateral
+* **System Architecture Diagram:** [`docs/architecture/Sarvam Architecture Diagram.pdf`](docs/architecture/Sarvam%20Architecture%20Diagram.pdf)
+* **Decision State Machine Flowchart:** [`docs/architecture/Sarvam Flowchart.pdf`](docs/architecture/Sarvam%20Flowchart.pdf)
+* **Business & Executive Strategy Writeup:** [`docs/business/Business Writeup - Sarvam.pdf`](docs/business/Business%20Writeup%20-%20Sarvam.pdf)
+
+---
+
+## Quick Start
 
 ```bash
-cd src
-python -m venv venv
+python3 -m venv venv
 source venv/bin/activate            # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
-cp .env.example .env                # then edit .env and paste your API key
+cp .env.example .env                # edit .env and add your SARVAM_API_KEY for live mode
 ```
 
-### Step 1 — Rehearse with no API calls (recommended first run)
+### Step 1 — Rehearse with No API Calls (Recommended First Run)
 
-Set this in `.env`:
-```
+Set these values in `.env`:
+
+```env
 SARVAM_MODE=mock
-SARVAM_MOCK_PATH=promise            # or: hardship | dispute
+SARVAM_MOCK_PATH=promise            # Options: promise | hardship | dispute
 ```
-Then:
+
+Start the server from the repository root:
+
 ```bash
 uvicorn backend_stream:app --port 8000
 ```
-Open **http://localhost:8000** in **Chrome**. Click **Start call**, allow the
-microphone, and speak. Mock mode plays a scripted conversation, so you can test
-your mic, the barge-in sliders, and the whole UI without spending a single API
-call.
 
-### Step 2 — Run live
+Open **http://localhost:8000** in **Chrome**, click **Start call**, allow microphone access, and speak. Mock mode runs a scripted conversation so you can test microphone capture, barge-in sensitivity sliders, and the live CRM console without spending API credits.
 
-In `.env`:
-```
+### Step 2 — Run Live Against Sarvam AI
+
+Update `.env`:
+
+```env
 SARVAM_MODE=live
 SARVAM_API_KEY=your_real_key
 ```
+
+Launch the backend:
+
 ```bash
 uvicorn backend_stream:app --port 8000
 ```
 
-**Wait for the pre-warm to finish before you start a call.** The console prints:
-```
+**Wait for the startup TTS pre-warm to finish before starting a call.** The console prints:
+
+```text
 [prewarm] synthesising 64 lines across 2 languages…
 [prewarm] 8/64
 ...
 [prewarm] cached 64/64 lines
 ```
-This takes roughly 20–40 seconds and only happens once, at startup. It
-pre-synthesises every scripted line in both languages so that during the call
-the agent's replies play with **zero TTS network latency**.
 
-### Step 3 — Talk to it
+This runs once at startup (~20–40 seconds) and caches every pre-approved script line in both languages so agent replies play with **zero TTS network latency**.
 
-| You say (Hindi) | Agent does |
-|---|---|
-| "Haan ji, Ravi bol raha hoon." | Confirms identity, states the overdue amount, asks for a date |
-| "Main pandrah tareekh tak kar dunga." | Repeats **your** date back and asks you to confirm |
-| "Haan bilkul, sahi hai." | Logs the commitment, closes the call |
+### Step 3 — Sample Conversation Flows
 
-For the hardship path say *"Salary late aayi hai, thoda time chahiye"* — the
-agent offers a 7-day extension, and on acceptance **creates a CRM ticket**.
-For a dispute say *"Maine pichle hafte hi pay kiya tha"* — immediate escalation.
+| You say (Hindi / Hinglish) | Agent action |
+| :--- | :--- |
+| *"Haan ji, Ravi bol raha hoon."* | Confirms identity, states the overdue amount, asks for a payment date |
+| *"Main pandrah tareekh tak kar dunga."* | Repeats **your** date back and asks for explicit confirmation |
+| *"Haan bilkul, sahi hai."* | Logs the promise-to-pay commitment and closes the call |
+| *"Salary late aayi hai, thoda time chahiye."* | Hardship path — offers a 7-day extension and **creates a CRM ticket** on acceptance |
+| *"Maine pichle hafte hi pay kiya tha."* | Dispute path — immediate escalation & CRM ticket creation |
 
-Full run-by-run script, including Marathi lines and the barge-in demo:
-**`docs/DEMO_SCRIPT.md`**.
+### Step 4 — Inspect Downstream CRM Actions
 
-### Step 4 — Show the downstream system
+Open **http://localhost:8000/api/crm/tickets** (or watch the right-hand *Downstream actions (CRM)* panel in the UI) to verify tickets created during the call.
 
-Open a second tab at **http://localhost:8000/api/crm/tickets** to show the
-tickets the conversation created. They also appear live in the right-hand
-console under *Downstream actions (CRM)*.
+Reset ticket state between runs:
 
-To reset between takes:
 ```bash
 curl -X POST http://localhost:8000/api/crm/reset
 ```
 
 ---
 
-## Important notes
+## Compliance & Operational Notes
 
-**Use headphones.** The microphone stays open for the entire call so you can
-interrupt the agent. Without headphones the agent's own voice reaches your mic
-and can trigger a false interruption.
-
-**Use Chrome.** The mic capture uses AudioWorklet; Chrome is the most reliable.
-
-**Run from inside `src/`.** `backend_stream.py` imports `scripts.py` and
-`crm.py` from the same directory.
-
-**If it interrupts on background noise:** open the **⚙︎ Live controls** panel on
-the call screen and raise *Interrupt sensitivity*. No restart needed. If the
-room is very loud, untick *Allow interruption* entirely.
-
----
-**The LLM never writes what the borrower hears.** It classifies intent and
-extracts one slot value against a strict JSON schema. Every spoken word comes
-from a pre-approved script in `scripts.py`. This is a compliance requirement for
-a lender — and it is also what makes the zero-latency audio cache possible,
-since every possible line is known in advance.
-
-### Files
-
-| File | What it does |
-|---|---|
-| `src/backend_stream.py` | WebSocket server, Sarvam integration, call session state |
-| `src/scripts.py` | Conversation state machine + Hindi/Marathi scripts |
-| `src/crm.py` | The downstream tool: ticket creation, routing policy, webhook |
-| `src/static/index_stream.html` | Call UI, agent console, live control panel |
+* **Zero LLM-generated speech (Lending Compliance):** The LLM never free-forms what the borrower hears. It strictly classifies intent and extracts a single slot value against a JSON schema; every spoken line comes from pre-approved scripts in `scripts.py`. This satisfies lender compliance and enables the zero-latency pre-warmed audio cache.
+* **Data Sovereignty:** Borrower PII (name, loan amount, repayment history) remains within Indian infrastructure end-to-end—a core procurement requirement for RBI-regulated lenders.
+* **Use Headphones & Chrome:** The microphone stays open continuously for mid-sentence barge-in (`AudioWorklet`); headphones prevent speaker echo from triggering false interruptions.
+* **Live Noise Tuning:** Open the **Live controls** panel during a call to adjust *Interrupt sensitivity* or toggle *Allow interruption* without restarting the server.
 
 ---
 
-## Which Sarvam APIs are used, and why
+## Repository Structure
 
-| API | Where | Why this one |
-|---|---|---|
-| **Saaras v3 realtime STT** (`saaras:v3-realtime`) | Continuous mic stream | Streaming with server-side VAD, so the agent knows when the borrower started and stopped speaking without a fixed timeout. `language_code="auto"` + `mode="codemix"` because real callers switch between Hindi, Marathi and English mid-sentence — a single-language transcriber degrades badly on exactly the calls this product exists to serve. |
-| **Chat Completions** (`sarvam-105b-conversations`) | Intent classification | The conversational variant is post-trained for real-time voice workloads rather than deep reasoning traces. `reasoning_effort=None` and a small token cap keep the turn fast. Uses `response_format` with a **strict JSON schema**, which guarantees a valid, in-vocabulary intent rather than hoping the model returns parseable JSON. |
-| **Bulbul v3 TTS** (streaming) | Agent speech | Streaming so audio starts before the full clip exists. Indic-native voices in both `hi-IN` and `mr-IN`. Every fixed line is pre-synthesised at startup and cached. |
-
-Sovereignty note: borrower PII — name, loan amount, repayment history — never
-leaves Indian infrastructure at any point in this pipeline. For an RBI-regulated
-lender that is a procurement blocker, not a preference.
+| Path | Responsibility |
+| :--- | :--- |
+| [`backend_stream.py`](backend_stream.py) | FastAPI WebSocket server, Sarvam streaming integration, and call session state |
+| [`scripts.py`](scripts.py) | Deterministic conversation state machine and approved Hindi/Marathi scripts |
+| [`crm.py`](crm.py) | Downstream tool execution: CRM ticket creation, routing policy, and webhook dispatch |
+| [`static/`](static/) | Browser call UI, `AudioWorklet` capture, agent console, and live controls |
+| [`docs/`](docs/) | System architecture diagram, state machine flowchart, and business writeup PDFs |
 
 ---
 
-## Configuration
+## Sarvam AI Stack & Design Rationale
+
+| API | Role | Why This Model |
+| :--- | :--- | :--- |
+| **Saaras v3 Realtime STT** (`saaras:v3-realtime`) | Continuous mic stream | Streaming transcription with server-side VAD. Uses `language_code="auto"` + `mode="codemix"` because borrowers naturally switch between Hindi, Marathi, and English mid-sentence. |
+| **Chat Completions** (`sarvam-105b-conversations`) | Intent & slot extraction | Post-trained for low-latency voice turns. Configured with `reasoning_effort=None`, small token cap, and strict JSON `response_format` for deterministic in-vocabulary outputs. |
+| **Bulbul v3 TTS** (streaming) | Indic voice synthesis | Streaming Indic-native voices (`hi-IN`, `mr-IN`) with startup pre-synthesis caching for instant turn playback. |
+
+---
+
+## Environment Configuration
 
 | Variable | Default | Purpose |
-|---|---|---|
-| `SARVAM_API_KEY` | — | Required in live mode |
-| `SARVAM_MODE` | `live` | `mock` runs a scripted conversation with no API calls |
-| `SARVAM_MOCK_PATH` | `promise` | `promise` / `hardship` / `dispute` |
-| `SARVAM_CHAT_MODEL` | `sarvam-105b-conversations` | |
-| `SARVAM_TTS_SPEAKER` | `rohan` | Per-language voices in `scripts.py` |
-| `CRM_WEBHOOK_URL` | — | Optional: n8n / Make / webhook.site endpoint |
-| `VAD_SILENCE_MS` | `400` | Pause length before the agent takes its turn |
-| `VAD_MIN_SPEECH_MS` | `250` | Raise in a noisy room |
-| `VAD_THRESHOLD` | `0.6` | Raise in a noisy room |
+| :--- | :--- | :--- |
+| `SARVAM_API_KEY` | — | Required when `SARVAM_MODE=live` |
+| `SARVAM_MODE` | `live` | `mock` runs scripted flows with zero API calls |
+| `SARVAM_MOCK_PATH` | `promise` | Script path in mock mode (`promise` / `hardship` / `dispute`) |
+| `SARVAM_CHAT_MODEL` | `sarvam-105b-conversations` | Conversational intent-classification model |
+| `SARVAM_TTS_SPEAKER` | `rohan` | Voice speaker (per-language defaults configured in `scripts.py`) |
+| `CRM_WEBHOOK_URL` | — | Optional downstream webhook (n8n, Make, Slack, or webhook.site) |
+| `VAD_SILENCE_MS` | `400` | Silence duration before agent takes its turn |
+| `VAD_MIN_SPEECH_MS` | `250` | Minimum speech window (raise in noisy rooms) |
+| `VAD_THRESHOLD` | `0.6` | VAD sensitivity threshold (raise in noisy rooms) |
 
 ---
 
-## Known limitations
+## Production Hardening Roadmap
 
-- **Browser mic, not telephony.** Production swaps the transport for a SIP trunk
-  (Exotel/Twilio) at 8kHz mulaw — Saaras handles 8kHz natively, so it is a
-  transport change, not a rewrite.
-- **Latency floor ~2–4s per turn.** Inherent to a cascaded STT→LLM→TTS pipeline;
-  Sarvam's own production guide documents the same range. Sub-second requires a
-  native speech-to-speech model.
-- **Hand-rolled orchestration.** Production should use Pipecat or LiveKit with
-  Sarvam's official plugins, which already solve reconnection and turn-taking.
-- **CRM is a local JSON file.** Swap `crm.create_ticket()` for a Salesforce /
-  LeadSquared / core-banking call; nothing else changes.
+* **Telephony Transport:** Swap browser mic capture for a SIP trunk (Exotel / Twilio) at `8kHz` mu-law—Saaras supports `8kHz` natively, keeping the pipeline intact.
+* **Latency Profile:** Cascaded STT → LLM → TTS incurs an inherent ~2–4s turn floor; sub-second turns require a native speech-to-speech transport.
+* **Orchestration:** For large-scale concurrent call fleets, migrate session orchestration to Pipecat or LiveKit with official Sarvam plugins for built-in reconnection and turn-taking.
+* **Enterprise CRM Integration:** Replace the local JSON store in `crm.create_ticket()` with a direct Salesforce, LeadSquared, or core-banking API adapter.
+
+---
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
